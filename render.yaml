@@ -1,0 +1,5 @@
+# Render blueprint — static site serving the self-contained build in ./dist
+staticSites:
+  - name: fawa
+    buildCommand: ""
+    publishPath: dist
