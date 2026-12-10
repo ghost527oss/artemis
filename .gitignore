@@ -1,0 +1,4 @@
+# Extra skill packs, kept on disk only, never committed.
+# Only the ECC pack is stored in this repo.
+vendor/anima/
+vendor/anatomy/
