@@ -21,6 +21,8 @@
 #include <Jolt/Physics/Body/BodyID.h>
 #include <Jolt/Physics/Body/BodyInterface.h>
 #include <thread>
+#include <vector>
+#include <map>
 
 namespace {
 
@@ -43,10 +45,13 @@ public:
     }
     uint32_t GetNumBroadPhaseLayers() const override { return BroadPhaseLayers::NUM_LAYERS; }
     JPH::BroadPhaseLayer GetBroadPhaseLayer(JPH::ObjectLayer inLayer) const override {
-        return mObjectToBroadPhase[inLayer];
+        return mObjectToBroadPhase[inLayer % Layers::NUM_LAYERS];
+    }
+    const char* GetBroadPhaseLayerName(JPH::BroadPhaseLayer inLayer) const override {
+        return inLayer == BroadPhaseLayers::MOVING ? "MOVING" : "NON_MOVING";
     }
 private:
-    JPH::BroadPhaseLayer mObjectToBroadPhase[JPH::NumBits(JPH::ObjectLayer)] = {};
+    JPH::BroadPhaseLayer mObjectToBroadPhase[Layers::NUM_LAYERS] = {};
 };
 
 class ObjectVsBroadPhaseLayerFilterImpl final : public JPH::ObjectVsBroadPhaseLayerFilter {
@@ -83,6 +88,7 @@ struct PhysicsWorld::Impl {
     ObjectLayerPairFilterImpl* olpFilter = nullptr;
     JPH::PhysicsSystem* physicsSystem = nullptr;
     std::vector<JPH::BodyID> dynamicBodies;
+    std::map<uint64_t, float> inverseMass;
     bool initialized = false;
 #endif
 };
@@ -105,9 +111,14 @@ bool PhysicsWorld::init() {
     JPH::RegisterTypes();
 
     impl->tempAllocator = new JPH::TempAllocatorImpl(10 * 1024 * 1024);
+#ifdef __EMSCRIPTEN__
+    // No worker threads in the single-threaded web build.
+    const int numThreads = 0;
+#else
+    const int numThreads = (int)std::thread::hardware_concurrency();
+#endif
     impl->jobSystem = new JPH::JobSystemThreadPool(
-        JPH::cMaxPhysicsJobs, JPH::cMaxPhysicsBarriers,
-        (int)std::thread::hardware_concurrency());
+        JPH::cMaxPhysicsJobs, JPH::cMaxPhysicsBarriers, numThreads);
     impl->bpInterface = new BPLayerInterfaceImpl();
     impl->ovsbpFilter = new ObjectVsBroadPhaseLayerFilterImpl();
     impl->olpFilter = new ObjectLayerPairFilterImpl();
@@ -177,8 +188,10 @@ uint64_t PhysicsWorld::addDynamicBox(float x, float y, float z, float hx, float 
     bcs.mAngularDamping = 0.6f;
     JPH::Body* body = bi.CreateBody(bcs);
     bi.AddBody(body->GetID(), JPH::EActivation::Activate);
+    uint64_t id = body->GetID().GetIndexAndSequenceNumber();
     impl->dynamicBodies.push_back(body->GetID());
-    return body->GetID().GetIndexAndSequenceNumber();
+    impl->inverseMass[id] = 1.0f / body->GetMotionProperties()->GetInverseMass();
+    return id;
 #else
     return 0;
 #endif
@@ -194,6 +207,7 @@ void PhysicsWorld::removeBody(uint64_t id) {
     for (size_t i = 0; i < impl->dynamicBodies.size(); ++i) {
         if (impl->dynamicBodies[i] == bid) { impl->dynamicBodies.erase(impl->dynamicBodies.begin() + i); break; }
     }
+    impl->inverseMass.erase(id);
 #endif
 }
 
@@ -204,12 +218,12 @@ void PhysicsWorld::step(float dt) {
     const float G = 9.81f;
     for (auto &bid : impl->dynamicBodies) {
         if (!bi.IsAdded(bid)) continue;
-        JPH::Body* body = bi.TryGetBody(bid);
-        if (!body || !body->IsDynamic()) continue;
+        if (bi.GetBodyType(bid) != JPH::EBodyType::RigidBody) continue;
         JPH::RVec3 pos = bi.GetPosition(bid);
-        float invMass = body->GetMotionProperties()->GetInverseMass();
+        auto it = impl->inverseMass.find(bid.GetIndexAndSequenceNumber());
+        float invMass = (it != impl->inverseMass.end()) ? it->second : 0.0f;
         float mass = (invMass > 0.0f) ? (1.0f / invMass) : 1.0f;
-        JPH::Vec3 dir = (JPH::Vec3(pos) * -1.0f);
+        JPH::Vec3 dir = JPH::Vec3(pos.GetX(), pos.GetY(), pos.GetZ()) * -1.0f;
         float len = dir.Length();
         if (len > 0.001f) {
             dir = dir / len;

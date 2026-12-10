@@ -7,6 +7,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(FetchContent)
 
+if(EMSCRIPTEN)
+    # Jolt 5.2.0 uses std::is_trivial without including <type_traits>.
+    # libc++ for wasm does not pull it in indirectly, so force the include.
+    add_compile_options(-include type_traits)
+endif()
+
 # Jolt Physics
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(TARGET_UNIT_TESTS OFF CACHE BOOL "" FORCE)
@@ -44,19 +50,21 @@ add_library(wc_core STATIC
     src/core/WorldGen.cpp
     src/core/Rules.cpp
 )
-target_include_directories(wc_core PUBLIC src)
+target_include_directories(wc_core PUBLIC src src/core)
 
 # Physics library (Jolt wrapper)
 add_library(wc_physics STATIC src/physics/PhysicsWorld.cpp)
-target_include_directories(wc_physics PUBLIC src)
-target_link_libraries(wc_physics PUBLIC Jolt)
+target_include_directories(wc_physics PUBLIC src src/physics)
+target_link_libraries(wc_physics PUBLIC Jolt wc_core)
 
 # Render library (SDL2)
 add_library(wc_render STATIC src/render/Renderer.cpp)
-target_include_directories(wc_render PUBLIC src)
+target_include_directories(wc_render PUBLIC src src/render)
+target_link_libraries(wc_render PUBLIC wc_core)
 if(EMSCRIPTEN)
-    target_compile_options(wc_render PRIVATE -sUSE_SDL=2)
-    target_link_options(wc_render PRIVATE -sUSE_SDL=2)
+    # PUBLIC so every target that includes <SDL.h> gets the SDL2 port.
+    target_compile_options(wc_render PUBLIC -sUSE_SDL=2)
+    target_link_options(wc_render INTERFACE -sUSE_SDL=2)
 else()
     target_link_libraries(wc_render PUBLIC SDL2::SDL2)
 endif()
@@ -67,6 +75,7 @@ target_link_libraries(worldcraft PRIVATE wc_core wc_physics wc_render)
 
 if(EMSCRIPTEN)
     set_target_properties(worldcraft PROPERTIES SUFFIX ".html")
+    target_compile_options(worldcraft PRIVATE -sUSE_SDL=2)
     target_link_options(worldcraft PRIVATE
         -sUSE_SDL=2
         -sALLOW_MEMORY_GROWTH=1

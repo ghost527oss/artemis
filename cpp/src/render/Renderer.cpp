@@ -1,6 +1,14 @@
 #include "Renderer.h"
 #include "GameTypes.h"
-#include <SDL2/SDL.h>
+#if defined(__has_include)
+#  if __has_include(<SDL.h>)
+#    include <SDL.h>
+#  else
+#    include <SDL2/SDL.h>
+#  endif
+#else
+#  include <SDL.h>
+#endif
 
 namespace wc {
 
