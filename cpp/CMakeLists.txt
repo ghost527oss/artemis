@@ -67,6 +67,10 @@ if(EMSCRIPTEN)
     target_link_options(wc_render INTERFACE -sUSE_SDL=2)
 else()
     target_link_libraries(wc_render PUBLIC SDL2::SDL2)
+    if(WIN32 AND TARGET SDL2::SDL2main)
+        # SDL renames main() to SDL_main on Windows; SDL2main provides the real entry point.
+        target_link_libraries(wc_render PUBLIC SDL2::SDL2main)
+    endif()
 endif()
 
 # Executable
