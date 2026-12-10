@@ -1,0 +1,6 @@
+units("m")
+
+trunk = cone(0.18, 0.12, 3.0, z0=0) | decimate(0.10) | mat("birch_bark", color=(0.86, 0.84, 0.78), roughness=0.9)
+
+crown_a = sphere(1.05, at=(0, 0, 3.1)) | scale(1.00, 1.00, 1.25) | decimate(0.10) | mat("birch_leaf", color=(0.36, 0.60, 0.22), roughness=0.85)
+crown_b = sphere(0.72, at=(0.45, 0.25, 2.55)) | decimate(0.10) | mat("birch_leaf", color=(0.40, 0.65, 0.25), roughness=0.85)

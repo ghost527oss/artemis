@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>WorldCraft — Build, Mine, Invent</title>
+<meta name="description" content="A free 3D world game: gather resources, build structures, and invent real technologies from stone to space." />
+<style>
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#0a0f1a;color:#e8eef7;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;touch-action:none;}
+  #app{position:fixed;inset:0;}
+  canvas{display:block;touch-action:none;}
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:10;}
+  #hud .panel{pointer-events:auto;}
+  #crosshair{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:14px;height:14px;border:2px solid rgba(255,255,255,.85);border-radius:50%;pointer-events:none;z-index:20;}
+  #crosshair::after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:2px;height:2px;background:#fff;border-radius:50%;}
+  #status{position:fixed;bottom:12px;left:12px;background:rgba(0,0,0,.55);padding:6px 10px;border-radius:8px;font-size:12px;pointer-events:none;z-index:20;}
+  #hotbar{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:6px;background:rgba(0,0,0,.55);padding:6px;border-radius:10px;z-index:20;}
+  .slot{width:44px;height:44px;border:2px solid rgba(255,255,255,.25);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#fff;cursor:pointer;background:rgba(255,255,255,.06);position:relative;}
+  .slot.active{border-color:#ffd166;background:rgba(255,209,102,.18);}
+  .slot .count{position:absolute;bottom:2px;right:4px;font-size:10px;}
+  #menu{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 40%,#1a2a4a,#0a0f1a);z-index:50;overflow:auto;}
+  #menu .card{max-width:560px;padding:28px;border-radius:16px;background:rgba(20,30,55,.85);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(8px);text-align:center;margin:20px;}
+  #menu h1{margin:0 0 6px;font-size:34px;letter-spacing:.5px;}
+  #menu p{opacity:.85;line-height:1.5;margin:6px 0 14px;}
+  #menu button{margin:6px;padding:10px 18px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:linear-gradient(180deg,#2a4a8a,#1a2a5a);color:#fff;font-weight:600;cursor:pointer;}
+  #menu button:hover{filter:brightness(1.15);}
+  #menu .small{font-size:12px;opacity:.7;}
+  #panel{position:fixed;top:12px;right:12px;width:320px;max-height:calc(100vh - 24px);overflow:auto;background:rgba(10,15,28,.75);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;z-index:20;backdrop-filter:blur(6px);}
+  #panel h3{margin:0 0 8px;font-size:15px;}
+  #panel .row{display:flex;gap:6px;margin:6px 0;flex-wrap:wrap;}
+  #panel button{padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;font-size:12px;}
+  #panel button:hover{background:rgba(255,255,255,.16);}
+  #panel .item{padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.05);margin:4px 0;font-size:12px;}
+  #panel .item b{color:#ffd166;}
+  #chat{position:fixed;bottom:70px;left:12px;width:300px;max-height:180px;overflow:auto;background:rgba(0,0,0,.45);border-radius:8px;padding:6px 8px;font-size:12px;z-index:20;pointer-events:none;}
+  #chat:empty{display:none;}
+  #chat .line{margin:2px 0;}
+  #chat .name{color:#7bdff2;font-weight:600;}
+  #mpbar{position:fixed;top:12px;left:12px;display:flex;gap:6px;align-items:center;background:rgba(0,0,0,.5);padding:6px 10px;border-radius:10px;z-index:20;}
+  #mpbar input{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;border-radius:6px;padding:4px 6px;font-size:12px;width:120px;}
+  #mpbar button{padding:4px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.1);color:#fff;cursor:pointer;font-size:12px;}
+  #mpbar .dot{width:8px;height:8px;border-radius:50%;background:#ff5a5a;display:inline-block;margin-right:4px;}
+  #mpbar .dot.on{background:#5aff8a;}
+  #toast{position:fixed;top:60px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.7);padding:8px 14px;border-radius:8px;font-size:13px;z-index:30;opacity:0;transition:opacity .25s;pointer-events:none;}
+  #toast.show{opacity:1;}
+  #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0a0f1a;z-index:60;font-size:14px;}
+  /* touch controls */
+  #touch{position:fixed;inset:0;pointer-events:none;z-index:25;display:none;}
+  #touch.show{display:block;}
+  .joy{position:absolute;left:24px;bottom:90px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.25);pointer-events:auto;touch-action:none;}
+  .joy .knob{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.35);pointer-events:none;}
+  .lookpad{position:absolute;right:0;top:0;width:55%;height:100%;pointer-events:auto;touch-action:none;}
+  .tbtns{position:absolute;right:16px;bottom:90px;display:flex;flex-direction:column;gap:8px;pointer-events:auto;}
+  .tbtns button{width:62px;height:62px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.45);color:#fff;font-size:12px;font-weight:600;cursor:pointer;}
+  .thotbar{position:absolute;bottom:8px;right:8px;display:flex;gap:4px;pointer-events:auto;max-width:60%;overflow-x:auto;}
+  .thotbar .slot{width:36px;height:36px;font-size:9px;}
+  /* options modal */
+  #options{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.6);z-index:70;}
+  #options .card{max-width:420px;width:90%;padding:22px;border-radius:14px;background:rgba(20,30,55,.95);border:1px solid rgba(255,255,255,.15);}
+  #options h2{margin:0 0 12px;}
+  #options label{display:block;margin:10px 0 4px;font-size:13px;}
+  #options input[type=range]{width:100%;}
+  #options .row{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;}
+  @media (max-width:600px){
+    #panel{width:calc(100vw - 24px);max-height:40vh;}
+    #hotbar{bottom:6px;}
+    .slot{width:38px;height:38px;}
+  }
+  /* short screens (phone in landscape): keep all touch buttons on screen */
+  @media (max-height:520px){
+    .tbtns{right:10px;bottom:10px;gap:6px;}
+    .tbtns button{width:48px;height:48px;font-size:11px;}
+    .joy{left:14px;bottom:12px;width:96px;height:96px;}
+    .joy .knob{width:38px;height:38px;}
+    #status{display:none;}
+  }
+</style>
+</head>
+<body>
+<div id="loading">Loading world…</div>
+<div id="app"></div>
+<div id="hud">
+  <div id="crosshair"></div>
+  <div id="mpbar" class="panel">
+    <span class="dot" id="mpdot"></span>
+    <input id="roomInput" placeholder="room code" />
+    <button id="hostBtn">Host</button>
+    <button id="joinBtn">Join</button>
+  </div>
+  <div id="panel" class="panel">
+    <h3>WorldCraft</h3>
+    <div id="stats"></div>
+    <div class="row">
+      <button data-tab="inv">Inventory</button>
+      <button data-tab="build">Build</button>
+      <button data-tab="tech">Tech Tree</button>
+      <button data-tab="craft">Craft</button>
+    </div>
+    <div id="tabContent"></div>
+  </div>
+  <div id="chat"></div>
+  <div id="hotbar"></div>
+  <div id="status">WASD move · Mouse look · LMB mine/build · RMB remove · E panel · B toggle mode · 1-9 hotbar · Esc menu · Tiny planet, ~10 mi around</div>
+  <div id="toast"></div>
+</div>
+<div id="menu">
+  <div class="card">
+    <h1>WorldCraft</h1>
+    <p>A free 3D world on a tiny planet (~10 miles around). Gather wood, stone and ore. Build houses. Invent real technology — from the stone axe to the rocket — one concept at a time. Sunset/sunrise cycle.</p>
+    <button id="playBtn">Play (Single Player)</button>
+    <button id="optionsBtn">Options</button>
+    <button id="mpInfoBtn">Multiplayer Help</button>
+    <p class="small">Works on a 4 GB laptop and on phones. Low-poly, fogged world. Open the Tech Tree to learn how each technology is really built.</p>
+  </div>
+</div>
+
+<div id="touch">
+  <div class="joy" id="joy"><div class="knob" id="joyKnob"></div></div>
+  <div class="lookpad" id="lookpad"></div>
+  <div class="tbtns">
+    <button id="tJump">Jump</button>
+    <button id="tMine">Mine</button>
+    <button id="tMode">Mode</button>
+    <button id="tInv">Inv</button>
+    <button id="tMenu">Menu</button>
+  </div>
+</div>
+
+<div id="options">
+  <div class="card">
+    <h2>Options</h2>
+    <label>Field of view: <span id="fovVal">105</span></label>
+    <input type="range" id="fovSlider" min="70" max="120" value="105" />
+    <label>Look sensitivity: <span id="sensVal">1.0</span></label>
+    <input type="range" id="sensSlider" min="0.3" max="2.0" step="0.1" value="1.0" />
+    <label>Day speed: <span id="dayVal">1.0</span></label>
+    <input type="range" id="daySlider" min="0.2" max="3.0" step="0.1" value="1.0" />
+    <div class="row">
+      <button id="optClose">Close</button>
+      <button id="optSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="module" src="js/main.js?v=12"></script>
+</body>
+</html>

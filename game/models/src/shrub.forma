@@ -1,0 +1,5 @@
+units("m")
+
+bush_a = sphere(0.55, at=(0, 0, 0.38)) | scale(1.1, 1.1, 0.8) | decimate(0.2) | mat("shrub_leaf", color=(0.22, 0.44, 0.18), roughness=0.9)
+bush_b = sphere(0.40, at=(0.38, 0.10, 0.30)) | decimate(0.2) | mat("shrub_leaf", color=(0.26, 0.50, 0.21), roughness=0.9)
+bush_c = sphere(0.36, at=(-0.34, -0.12, 0.28)) | decimate(0.2) | mat("shrub_leaf", color=(0.19, 0.40, 0.16), roughness=0.9)
