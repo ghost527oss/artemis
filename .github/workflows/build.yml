@@ -44,14 +44,25 @@ jobs:
 
   build-windows:
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - name: Configure
         working-directory: cpp
-        run: cmake -B build-windows -DCMAKE_BUILD_TYPE=Release
+        run: |
+          set -o pipefail
+          cmake -B build-windows -DCMAKE_BUILD_TYPE=Release 2>&1 | tee configure.log
       - name: Build
         working-directory: cpp
-        run: cmake --build build-windows --config Release -j
+        run: |
+          set -o pipefail
+          cmake --build build-windows --config Release -j 2>&1 | tee build.log
+      - name: Report build errors
+        if: failure()
+        working-directory: cpp
+        run: grep -i -E "error|LNK[0-9]+|fatal" build.log | head -20 | sed 's/^/::error::/' || true
       - uses: actions/upload-artifact@v4
         with:
           name: windows-game
