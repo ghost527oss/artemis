@@ -1,0 +1,58 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: latest
+      - name: Configure
+        working-directory: cpp
+        run: emcmake cmake -B build-web -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        working-directory: cpp
+        run: cmake --build build-web -j
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-game
+          path: |
+            cpp/build-web/worldcraft.html
+            cpp/build-web/worldcraft.js
+            cpp/build-web/worldcraft.wasm
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libsdl2-dev
+      - name: Configure
+        working-directory: cpp
+        run: cmake -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        working-directory: cpp
+        run: cmake --build build-linux -j
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-game
+          path: cpp/build-linux/worldcraft
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        working-directory: cpp
+        run: cmake -B build-windows -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        working-directory: cpp
+        run: cmake --build build-windows --config Release -j
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-game
+          path: cpp/build-windows/Release/worldcraft.exe
