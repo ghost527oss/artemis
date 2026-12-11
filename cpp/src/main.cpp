@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include <string>
 
 #ifdef __EMSCRIPTEN__
@@ -250,9 +251,9 @@ void parseArgs(int argc, char** argv) {
         if (std::strcmp(argv[i], "--headless") == 0) headless = true;
         else if (std::strcmp(argv[i], "--demo") == 0) { demo = true; headless = true; }
         else if (std::strcmp(argv[i], "--shot") == 0 && i + 1 < argc) { shotPath = argv[++i]; headless = true; }
-        else if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) shotFrames = std::atoi(argv[++i]);
-        else if (std::strcmp(argv[i], "--yaw") == 0 && i + 1 < argc) startYaw = (float)std::atof(argv[++i]);
-        else if (std::strcmp(argv[i], "--pitch") == 0 && i + 1 < argc) startPitch = (float)std::atof(argv[++i]);
+        else if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) shotFrames = atoi(argv[++i]);
+        else if (std::strcmp(argv[i], "--yaw") == 0 && i + 1 < argc) startYaw = (float)atof(argv[++i]);
+        else if (std::strcmp(argv[i], "--pitch") == 0 && i + 1 < argc) startPitch = (float)atof(argv[++i]);
     }
     if (!shotPath.empty() && shotFrames <= 0) shotFrames = 90;
 }
