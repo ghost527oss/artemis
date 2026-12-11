@@ -276,9 +276,9 @@ void buildBlock() {
     int have = inv.get("planks");
     if (have <= 0) have = inv.get("stone_block");
     if (have <= 0) return;
-    if (inv.get("planks") > 0) inv.remove("planks", 1);
-    else inv.remove("stone_block", 1);
-    uint8_t type = (inv.get("planks") >= 0) ? 0 : 1;
+    uint8_t type = 0;
+    if (inv.get("planks") > 0) { inv.remove("planks", 1); type = 0; }
+    else { inv.remove("stone_block", 1); type = 1; }
     Vec3 dir = normalize(player.pos + camera.heading() * 4.0f);
     float h = planet.surfaceHeight(dir);
     if (h < 0.35f) return;
