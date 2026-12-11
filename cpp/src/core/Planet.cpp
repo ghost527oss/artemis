@@ -6,6 +6,8 @@
 
 namespace wc {
 
+float baseElevation(const Vec3& d);
+
 namespace {
 
 const float PI = 3.14159265358979f;
@@ -85,9 +87,9 @@ float slopeAt(const Vec3& d) {
     t1 = normalize(t1);
     Vec3 t2 = normalize(cross(d, t1));
     float e = 0.01f;
-    float h0 = rawElevation(d);
-    float ha = rawElevation(normalize(d + t1 * e));
-    float hb = rawElevation(normalize(d + t2 * e));
+    float h0 = baseElevation(d);
+    float ha = baseElevation(normalize(d + t1 * e));
+    float hb = baseElevation(normalize(d + t2 * e));
     return std::max(std::fabs(ha - h0), std::fabs(hb - h0));
 }
 
@@ -130,12 +132,12 @@ Vec3 Planet::dirAt(int ix, int iy) const {
     return normalize(Vec3{-std::cos(phi) * st, std::cos(theta), std::sin(phi) * st});
 }
 
-float rawElevation(const Vec3& d) {
+float baseElevation(const Vec3& d) {
     float cont = fbm(Vec3{d.x * 1.7f + 11.3f, d.y * 1.7f + 4.7f, d.z * 1.7f + 8.1f}, 3, 1u);
     float hills = fbm(Vec3{d.x * 4.6f + 2.2f, d.y * 4.6f + 9.4f, d.z * 4.6f + 1.6f}, 4, 2u);
     float ridged = 1.0f - std::fabs(fbm(Vec3{d.x * 2.9f + 5.5f, d.y * 2.9f + 7.7f, d.z * 2.9f + 3.3f}, 3, 3u));
+    ridged = std::pow(std::max(0.0f, ridged), 1.35f);
     float h = cont * 9.0f + hills * 5.0f + (ridged * ridged - 0.50f) * 16.0f;
-    // small bumps, so the ground is not a smooth billiard ball
     h += fbm(Vec3{d.x * 38.0f + 3.0f, d.y * 38.0f + 8.0f, d.z * 38.0f + 6.0f}, 2, 13u) * 0.9f;
     float dd = dot(d, SPAWN);
     if (dd > 0.88f) {
@@ -144,6 +146,20 @@ float rawElevation(const Vec3& d) {
         h += smoothf(t) * 7.0f;
     }
     if (h < -1.0f) h = -1.0f - (-1.0f - h) * 0.35f;
+    return h;
+}
+
+float rawElevation(const Vec3& d) {
+    float h = baseElevation(d);
+    float sl = slopeAt(d);
+    if (h > 0.0f && sl > 1.0f) h *= (1.0f - std::min(0.25f, (sl - 1.0f) * 0.18f));
+    if (h > 3.0f && h < 15.0f) {
+        float t = (h - 3.0f) / 12.0f;
+        float terr = std::floor(t * 5.0f) / 5.0f;
+        h = h * 0.78f + (3.0f + terr * 12.0f) * 0.22f;
+    }
+    float flow = fbm(Vec3{d.x * 11.0f + 9.0f, d.y * 11.0f + 2.0f, d.z * 11.0f + 7.0f}, 2, 19u);
+    if (flow < -0.25f && h > 1.0f) h -= (-flow - 0.25f) * 4.0f;
     return h;
 }
 
@@ -218,7 +234,8 @@ void generatePlanet(Planet& p, unsigned seed) {
                 float moist = 0.5f + forest * 0.5f;
                 c = lerpColor(grassDry, grassLush, std::min(1.0f, moist + 0.2f));
                 c = lerpColor(c, forestFloor, std::max(0.0f, forest - 0.15f) * 0.8f);
-                if (dry > 0.2f) c = lerpColor(c, savanna, std::min(0.75f, (dry - 0.2f) * 1.6f));
+                float dryT = (dry - 0.15f) * 1.4f;
+                if (dryT > 0.0f) c = lerpColor(c, savanna, std::min(0.7f, dryT));
                 if (h > 14.0f) c = lerpColor(c, dry > 0.1f ? rockWarm : rock, std::min(0.65f, (h - 14.0f) / 10.0f));
                 if (h > 19.0f) c = lerpColor(c, snow, std::min(1.0f, (h - 19.0f) / 4.0f));
             }
@@ -255,22 +272,22 @@ void generatePlanet(Planet& p, unsigned seed) {
     /* ---------- forest: even spacing, one size band per type ---------- */
     p.trees.clear();
     p.rocks.clear();
-    TreeGrid grid(4.6f);
-    const int samples = 2600;
+    TreeGrid grid(2.6f);
+    const int samples = 9000;
     for (int i = 0; i < samples; ++i) {
         float y = 1.0f - ((float)i + 0.5f) / samples * 2.0f;
         float rr = std::sqrt(std::max(0.0f, 1.0f - y * y));
         float th = PI * (3.0f - std::sqrt(5.0f)) * (float)i;
         Vec3 d = normalize(Vec3{std::cos(th) * rr, y, std::sin(th) * rr});
         float h = p.surfaceHeight(d);
-        if (h < 0.7f) continue;
+        if (h < 0.4f) continue;
         float forest = forestField(d);
         float dry = dryField(d);
         float sl = slopeAt(d);
         bool nearSpawn = dot(d, SPAWN) > 0.982f;
-        if (!(sl < 1.1f && h < 15.0f)) continue;
-        if (!(forest > 0.06f || (nearSpawn && rnd01((unsigned)i, 3u) > 0.55f))) continue;
-        if (dry >= 0.34f && rnd01((unsigned)i, 4u) <= 0.78f) continue;
+        if (!(sl < 1.6f && h < 16.0f)) continue;
+        if (!(forest > 0.02f || (nearSpawn && rnd01((unsigned)i, 3u) > 0.35f))) continue;
+        if (dry >= 0.5f && rnd01((unsigned)i, 4u) <= 0.6f) continue;
 
         float n = vnoise(Vec3{d.x * 5.5f + 3.3f, d.y * 5.5f + 1.7f, d.z * 5.5f + 9.9f}, 7u);
         int type = (forest > 0.42f && h > 6.0f) ? 1 : (n > 0.62f ? 2 : 0);
@@ -298,9 +315,9 @@ void generatePlanet(Planet& p, unsigned seed) {
     if (length(t1) < 1e-3f) t1 = Vec3{1.0f, 0.0f, 0.0f};
     t1 = normalize(t1);
     Vec3 t2 = normalize(cross(SPAWN, t1));
-    for (int i = 0; i < 420; ++i) {
+    for (int i = 0; i < 1500; ++i) {
         float a = rnd01((unsigned)i, 61u) * 2.0f * PI;
-        float r = 14.0f + std::sqrt(rnd01((unsigned)i, 62u)) * 120.0f;
+        float r = 6.0f + std::sqrt(rnd01((unsigned)i, 62u)) * 180.0f;
         Vec3 d = normalize(SPAWN + t1 * (std::cos(a) * r / Planet::R) + t2 * (std::sin(a) * r / Planet::R));
         float h = p.surfaceHeight(d);
         if (h < 2.5f) continue;

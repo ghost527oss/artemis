@@ -97,13 +97,29 @@ struct Renderer::Impl {
     }
 
     void clearSky() {
-        uint32_t top = 0x24549cu, bottom = 0xb2d6f0u;
+        uint32_t top = 0x1a3f7au, mid = 0x4f86c0u, bottom = 0xc9e3f5u;
+        uint32_t horizon = 0xe8f1fau;
+        Vec3 sunDir = normalize(Vec3{0.45f, 0.55f, 0.7f});
         for (int y = 0; y < h; ++y) {
-            float t = (float)y / (float)(h - 1);
-            t = t * t * 0.65f + t * 0.35f;
-            uint32_t sky = mixColor(top, bottom, t);
             uint32_t* row = fb.data() + (size_t)y * w;
-            for (int x = 0; x < w; ++x) row[x] = sky;
+            for (int x = 0; x < w; ++x) {
+                float t = (float)y / (float)(h - 1);
+                float k = t * t * 0.7f + t * 0.3f;
+                uint32_t sky = (k < 0.55f) ? mixColor(top, mid, k / 0.55f)
+                                            : mixColor(mid, bottom, (k - 0.55f) / 0.45f);
+                // horizon haze: brighten near the horizon band
+                float hd = std::fabs(t - 0.62f);
+                float haze = std::max(0.0f, 1.0f - hd * 2.6f) * 0.35f;
+                sky = mixColor(sky, horizon, haze);
+                // sun glow
+                float rx = (float)x - (float)w * 0.5f;
+                float ry = (float)h * 0.5f - (float)y;
+                Vec3 ray = normalize(cam.fwd * focal + cam.right * rx + cam.up * ry);
+                float sd = std::max(0.0f, dot(ray, sunDir));
+                float glow = std::pow(sd, 32.0f) * 0.85f + std::pow(sd, 8.0f) * 0.18f;
+                if (glow > 0.0f) sky = mixColor(sky, 0xfff2c8u, std::min(1.0f, glow));
+                row[x] = sky;
+            }
         }
         std::fill(zbuf.begin(), zbuf.end(), 0.0f);
     }
@@ -297,30 +313,41 @@ struct Renderer::Impl {
         Vec3 fwd = cross(up, right);
         const float s = t.scale;
 
-        if (dist < 105.0f) {
+        if (dist < 120.0f) {
             uint32_t trunk = t.type == 2 ? 0xd6d3c8u : (t.type == 1 ? 0x4a2f1au : 0x563a20u);
-            addPrism(t.pos, up, right, fwd, 0.17f * s, 2.4f * s, trunk);
+            addPrism(t.pos, up, right, fwd, 0.18f * s, 2.5f * s, trunk);
             if (t.type == 1) {
-                addCone(t.pos + up * (1.5f * s), up, right, fwd, 1.25f * s, 2.0f * s, 0x1d4a29u);
-                addCone(t.pos + up * (2.7f * s), up, right, fwd, 0.95f * s, 1.8f * s, 0x245731u);
-                addCone(t.pos + up * (3.7f * s), up, right, fwd, 0.60f * s, 1.5f * s, 0x2a6034u);
+                addCone(t.pos + up * (1.5f * s), up, right, fwd, 1.30f * s, 2.1f * s, 0x1f5230u);
+                addCone(t.pos + up * (2.8f * s), up, right, fwd, 1.00f * s, 1.9f * s, 0x265d38u);
+                addCone(t.pos + up * (3.9f * s), up, right, fwd, 0.62f * s, 1.6f * s, 0x2d663cu);
             } else if (t.type == 2) {
-                addOcta(t.pos + up * (3.1f * s), right, up, fwd, 0.95f * s, 1.40f * s, 0.95f * s, 0x659b3c);
-                addOcta(t.pos + up * (2.5f * s) + right * (0.40f * s), right, up, fwd, 0.62f * s, 0.60f * s, 0.62f * s, 0x6fa843);
+                addOcta(t.pos + up * (3.2f * s), right, up, fwd, 1.00f * s, 1.50f * s, 1.00f * s, 0x6aa042u);
+                addOcta(t.pos + up * (2.6f * s) + right * (0.45f * s), right, up, fwd, 0.68f * s, 0.65f * s, 0.68f * s, 0x74ad49u);
+                addOcta(t.pos + up * (2.4f * s) - right * (0.40f * s), right, up, fwd, 0.55f * s, 0.55f * s, 0.55f * s, 0x5f953au);
             } else {
-                addOcta(t.pos + up * (2.7f * s), right, up, fwd, 1.30f * s, 1.10f * s, 1.25f * s, 0x347335);
-                addOcta(t.pos + up * (2.4f * s) + right * (0.85f * s), right, up, fwd, 0.95f * s, 0.85f * s, 0.95f * s, 0x3c7d3a);
-                addOcta(t.pos + up * (2.5f * s) - right * (0.80f * s), right, up, fwd, 0.85f * s, 0.80f * s, 0.85f * s, 0x2f6b31);
+                addOcta(t.pos + up * (2.8f * s), right, up, fwd, 1.35f * s, 1.15f * s, 1.30f * s, 0x3a7d3cu);
+                addOcta(t.pos + up * (2.5f * s) + right * (0.90f * s), right, up, fwd, 1.00f * s, 0.90f * s, 1.00f * s, 0x438740u);
+                addOcta(t.pos + up * (2.6f * s) - right * (0.85f * s), right, up, fwd, 0.90f * s, 0.85f * s, 0.90f * s, 0x337335u);
+                addOcta(t.pos + up * (3.4f * s), right, up, fwd, 0.75f * s, 0.65f * s, 0.75f * s, 0x4a8a40u);
             }
         } else {
             Vec3 cr = cam.right;
+            Vec3 side = normalize(cross(up, cr));
             float hgt = (t.type == 1 ? 5.6f : (t.type == 2 ? 4.8f : 4.4f)) * s;
             float wid = (t.type == 1 ? 1.9f : (t.type == 2 ? 1.6f : 2.2f)) * s;
-            uint32_t crown = t.type == 1 ? 0x24552cu : (t.type == 2 ? 0x4f8438u : 0x2f6a31u);
+            uint32_t crown = t.type == 1 ? 0x2a6034u : (t.type == 2 ? 0x5a9440u : 0x357a38u);
             Vec3 b = t.pos + up * (hgt * 0.32f);
+            // two crossed quads for a fuller silhouette
             addQuad(b - cr * (wid * 0.5f), b + cr * (wid * 0.5f),
                     b + cr * (wid * 0.5f) + up * (hgt * 0.68f),
                     b - cr * (wid * 0.5f) + up * (hgt * 0.68f), crown);
+            if (dist < 260.0f) {
+                float w2 = wid * 0.42f;
+                Vec3 b2 = t.pos + up * (hgt * 0.30f);
+                addQuad(b2 - side * (w2 * 0.5f), b2 + side * (w2 * 0.5f),
+                        b2 + side * (w2 * 0.5f) + up * (hgt * 0.70f),
+                        b2 - side * (w2 * 0.5f) + up * (hgt * 0.70f), crown);
+            }
             Vec3 tb = t.pos;
             addQuad(tb - cr * (0.09f * s), tb + cr * (0.09f * s),
                     tb + cr * (0.09f * s) + up * (hgt * 0.36f),
@@ -347,12 +374,12 @@ struct Renderer::Impl {
         Vec3 up = normalize(player.pos);
         Vec3 hd = cam.heading();
         Vec3 rt = normalize(cross(hd, up));
-        const float step = 1.5f;
-        const int reach = 10;
+        const float step = 1.0f;
+        const int reach = 14;
         const uint32_t flowers[4] = {0xffd95eu, 0xff8fb1u, 0xffffffu, 0xb18cffu};
         for (int i = -reach; i <= reach; ++i) {
             for (int j = -reach; j <= reach; ++j) {
-                unsigned hsh = (unsigned)((i + 32) * 73856093 ^ (j + 32) * 19349663);
+                unsigned hsh = (unsigned)(i + 32) * 73856093u ^ (unsigned)(j + 32) * 19349663u;
                 float jx = ((hsh & 1023u) / 1023.0f - 0.5f) * step * 0.9f;
                 float jz = (((hsh >> 10) & 1023u) / 1023.0f - 0.5f) * step * 0.9f;
                 Vec3 dir = normalize(up * Planet::R + rt * (i * step + jx) + hd * (j * step + jz));
@@ -362,24 +389,28 @@ struct Renderer::Impl {
                 float dist = length(base - cam.pos);
                 if (dist < 1.1f) continue;
                 float scale = 0.7f + ((hsh >> 20) & 255u) / 255.0f * 0.6f;
-                uint32_t col = ((hsh & 1u) ? 0x5b8a3au : 0x6f9a45u);
+                // richer green palette per tuft
+                uint32_t greens[5] = {0x4f8a3au, 0x5b9a42u, 0x6fa845u, 0x7ab84cu, 0x3f7a32u};
+                uint32_t col = greens[(hsh >> 5) % 5];
                 Vec3 cr = cam.right;
                 Vec3 side = normalize(cross(up, cr));
-                float bh = (0.34f + ((hsh >> 17) & 63u) / 63.0f * 0.16f) * scale;
-                // three thin blades per tuft, each turned a little
-                for (int b = 0; b < 3; ++b) {
-                    float ang = (float)b * 1.05f + (float)(hsh >> 3 & 7u) * 0.13f;
+                float bh = (0.40f + ((hsh >> 17) & 63u) / 63.0f * 0.22f) * scale;
+                // five thin blades per tuft, each turned a little
+                for (int b = 0; b < 5; ++b) {
+                    float ang = (float)b * 0.85f + (float)(hsh >> 3 & 7u) * 0.13f;
                     Vec3 d1 = cr * std::cos(ang) + side * std::sin(ang);
-                    Vec3 o = up * (0.02f + 0.03f * (float)b);
-                    addQuad(base + o - d1 * 0.035f, base + o + d1 * 0.035f,
-                            base + o + d1 * 0.02f + up * (bh * (1.0f - 0.12f * (float)b)),
-                            base + o - d1 * 0.02f + up * (bh * (1.0f - 0.12f * (float)b)), col);
+                    Vec3 o = up * (0.02f + 0.04f * (float)b);
+                    float hh = bh * (1.0f - 0.10f * (float)b);
+                    addQuad(base + o - d1 * 0.04f, base + o + d1 * 0.04f,
+                            base + o + d1 * 0.025f + up * hh,
+                            base + o - d1 * 0.025f + up * hh, col);
                 }
-                if ((hsh % 23u) == 0u && dist < 20.0f) {
-                    Vec3 fb = base + up * (0.30f * scale);
+                // occasional flower or pale tip
+                if ((hsh % 17u) == 0u && dist < 24.0f) {
+                    Vec3 fb = base + up * (0.32f * scale);
                     uint32_t fc = flowers[(hsh >> 7) & 3u];
-                    addQuad(fb - cr * 0.09f, fb + cr * 0.09f,
-                            fb + cr * 0.09f + up * 0.13f, fb - cr * 0.09f + up * 0.13f, fc);
+                    addQuad(fb - cr * 0.10f, fb + cr * 0.10f,
+                            fb + cr * 0.10f + up * 0.15f, fb - cr * 0.10f + up * 0.15f, fc);
                 }
             }
         }
@@ -458,6 +489,34 @@ void Renderer::render(const Planet& planet, const PlayerState& player,
 
     d.cam.aim(player.pos, normalize(player.pos), player.yaw, player.pitch);
     d.clearSky();
+
+    // soft cloud layer: clusters of overlapping round puffs
+    {
+        Vec3 up = normalize(player.pos);
+        for (int i = 0; i < 16; ++i) {
+            unsigned hsh = (unsigned)(i * 7919 + 13);
+            float ang = (hsh & 1023u) / 1023.0f * 6.283f;
+            float alt = 60.0f + (hsh >> 10 & 255u) / 255.0f * 60.0f;
+            Vec3 dir = normalize(up + Vec3{std::cos(ang) * 0.45f, 0.0f, std::sin(ang) * 0.45f});
+            Vec3 cpos = dir * (Planet::R + alt);
+            if (length(cpos - d.cam.pos) > 950.0f) continue;
+            float w = 22.0f + (hsh >> 18 & 255u) / 255.0f * 26.0f;
+            Vec3 cr = d.cam.right;
+            Vec3 cu = d.cam.up;
+            // 7 puffs in a rough circle
+            for (int k = 0; k < 7; ++k) {
+                float a = (float)k / 7.0f * 6.283f;
+                float rad = w * 0.35f;
+                Vec3 cc = cpos + cr * (std::cos(a) * rad) + cu * (std::sin(a) * rad * 0.6f);
+                float ww = w * (0.55f + 0.12f * (float)((hsh >> (k * 3)) & 3u));
+                float hh = ww * 0.55f;
+                uint32_t col = (k == 0) ? 0xf6faffu : 0xeaf2fau;
+                // draw as 4 small quads forming a soft blob
+                d.addQuad(cc - cr * ww - cu * hh, cc + cr * ww - cu * hh,
+                          cc + cr * ww + cu * hh, cc - cr * ww + cu * hh, col);
+            }
+        }
+    }
 
     const auto& verts = planet.verts;
     for (size_t i = 0; i + 2 < planet.tris.size(); i += 3) {
