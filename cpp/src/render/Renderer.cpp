@@ -80,6 +80,9 @@ struct Renderer::Impl {
     int fps = 0;
     float fpsTimer = 0.0f;
     int frames = 0;
+    float dayTime = 0.32f;   // 0..1, ~0.25 sunrise, 0.5 noon, 0.75 sunset
+    float grassReach = 14.0f;
+    float frameMs = 16.0f;
 
     void resize(int width, int height) {
         w = width;
@@ -97,27 +100,41 @@ struct Renderer::Impl {
     }
 
     void clearSky() {
-        uint32_t top = 0x1a3f7au, mid = 0x4f86c0u, bottom = 0xc9e3f5u;
-        uint32_t horizon = 0xe8f1fau;
-        Vec3 sunDir = normalize(Vec3{0.45f, 0.55f, 0.7f});
+        float sunH = std::sin(dayTime * 6.2831853f);          // -1..1
+        float sf = std::max(0.0f, sunH);                      // day factor
+        // lofi pastel palette: soft dawn/day/dusk/night
+        uint32_t topN = 0x0a1430u, midN = 0x1a2a55u, botN = 0x2a3a66u;
+        uint32_t topD = 0x6fb7ffu, midD = 0xbfe3ffu, botD = 0xfff1d6u;
+        uint32_t top = mixColor(topN, topD, sf);
+        uint32_t mid = mixColor(midN, midD, sf);
+        uint32_t bottom = mixColor(botN, botD, sf);
+        uint32_t horizon = mixColor(0x2a3a66u, 0xffe6c8u, sf);
+        Vec3 sunDir = normalize(Vec3{std::cos(dayTime * 6.2831853f) * 0.6f, sunH, 0.5f});
         for (int y = 0; y < h; ++y) {
             uint32_t* row = fb.data() + (size_t)y * w;
             for (int x = 0; x < w; ++x) {
                 float t = (float)y / (float)(h - 1);
-                float k = t * t * 0.7f + t * 0.3f;
-                uint32_t sky = (k < 0.55f) ? mixColor(top, mid, k / 0.55f)
-                                            : mixColor(mid, bottom, (k - 0.55f) / 0.45f);
-                // horizon haze: brighten near the horizon band
+                float k = t * t * 0.6f + t * 0.4f;
+                uint32_t sky = (k < 0.5f) ? mixColor(top, mid, k / 0.5f)
+                                           : mixColor(mid, bottom, (k - 0.5f) / 0.5f);
                 float hd = std::fabs(t - 0.62f);
-                float haze = std::max(0.0f, 1.0f - hd * 2.6f) * 0.35f;
+                float haze = std::max(0.0f, 1.0f - hd * 2.6f) * 0.4f;
                 sky = mixColor(sky, horizon, haze);
-                // sun glow
+                // sun/moon glow
                 float rx = (float)x - (float)w * 0.5f;
                 float ry = (float)h * 0.5f - (float)y;
                 Vec3 ray = normalize(cam.fwd * focal + cam.right * rx + cam.up * ry);
                 float sd = std::max(0.0f, dot(ray, sunDir));
-                float glow = std::pow(sd, 32.0f) * 0.85f + std::pow(sd, 8.0f) * 0.18f;
-                if (glow > 0.0f) sky = mixColor(sky, 0xfff2c8u, std::min(1.0f, glow));
+                float glow = std::pow(sd, 40.0f) * 0.9f + std::pow(sd, 10.0f) * 0.2f;
+                if (glow > 0.0f) {
+                    uint32_t glowCol = (sunH >= 0.0f) ? 0xfff2c8u : 0xc8d8ffu;
+                    sky = mixColor(sky, glowCol, std::min(1.0f, glow));
+                }
+                // stars at night
+                if (sunH < -0.05f) {
+                    float star = cellNoise((float)x * 0.7f, (float)y * 0.7f, dayTime * 10.0f);
+                    if (star > 0.985f) sky = mixColor(sky, 0xffffffu, (star - 0.985f) * 40.0f);
+                }
                 row[x] = sky;
             }
         }
@@ -303,6 +320,7 @@ struct Renderer::Impl {
     void addTree(const PlanetTree& t) {
         float dist = length(cam.pos - t.pos);
         if (dist > 500.0f) return;
+        if (dot(normalize(t.pos - cam.pos), cam.fwd) < -0.15f) return;
         Vec3 up = normalize(t.pos);
         Vec3 r0 = cross(up, Vec3{0.0f, 0.0f, 1.0f});
         if (length(r0) < 1e-3f) r0 = cross(up, Vec3{1.0f, 0.0f, 0.0f});
@@ -314,28 +332,28 @@ struct Renderer::Impl {
         const float s = t.scale;
 
         if (dist < 120.0f) {
-            uint32_t trunk = t.type == 2 ? 0xd6d3c8u : (t.type == 1 ? 0x4a2f1au : 0x563a20u);
+            uint32_t trunk = t.type == 2 ? 0xe8e2d4u : (t.type == 1 ? 0x3b2a18u : 0x6b4a2bu);
             addPrism(t.pos, up, right, fwd, 0.18f * s, 2.5f * s, trunk);
             if (t.type == 1) {
-                addCone(t.pos + up * (1.5f * s), up, right, fwd, 1.30f * s, 2.1f * s, 0x1f5230u);
-                addCone(t.pos + up * (2.8f * s), up, right, fwd, 1.00f * s, 1.9f * s, 0x265d38u);
-                addCone(t.pos + up * (3.9f * s), up, right, fwd, 0.62f * s, 1.6f * s, 0x2d663cu);
+                addCone(t.pos + up * (1.5f * s), up, right, fwd, 1.30f * s, 2.1f * s, 0x3f8a4cu);
+                addCone(t.pos + up * (2.8f * s), up, right, fwd, 1.00f * s, 1.9f * s, 0x4aa058u);
+                addCone(t.pos + up * (3.9f * s), up, right, fwd, 0.62f * s, 1.6f * s, 0x56b064u);
             } else if (t.type == 2) {
-                addOcta(t.pos + up * (3.2f * s), right, up, fwd, 1.00f * s, 1.50f * s, 1.00f * s, 0x6aa042u);
-                addOcta(t.pos + up * (2.6f * s) + right * (0.45f * s), right, up, fwd, 0.68f * s, 0.65f * s, 0.68f * s, 0x74ad49u);
-                addOcta(t.pos + up * (2.4f * s) - right * (0.40f * s), right, up, fwd, 0.55f * s, 0.55f * s, 0.55f * s, 0x5f953au);
+                addOcta(t.pos + up * (3.2f * s), right, up, fwd, 1.00f * s, 1.50f * s, 1.00f * s, 0x8bcf62u);
+                addOcta(t.pos + up * (2.6f * s) + right * (0.45f * s), right, up, fwd, 0.68f * s, 0.65f * s, 0.68f * s, 0x9be070u);
+                addOcta(t.pos + up * (2.4f * s) - right * (0.40f * s), right, up, fwd, 0.55f * s, 0.55f * s, 0.55f * s, 0x7bbf52u);
             } else {
-                addOcta(t.pos + up * (2.8f * s), right, up, fwd, 1.35f * s, 1.15f * s, 1.30f * s, 0x3a7d3cu);
-                addOcta(t.pos + up * (2.5f * s) + right * (0.90f * s), right, up, fwd, 1.00f * s, 0.90f * s, 1.00f * s, 0x438740u);
-                addOcta(t.pos + up * (2.6f * s) - right * (0.85f * s), right, up, fwd, 0.90f * s, 0.85f * s, 0.90f * s, 0x337335u);
-                addOcta(t.pos + up * (3.4f * s), right, up, fwd, 0.75f * s, 0.65f * s, 0.75f * s, 0x4a8a40u);
+                addOcta(t.pos + up * (2.8f * s), right, up, fwd, 1.35f * s, 1.15f * s, 1.30f * s, 0x4fa84au);
+                addOcta(t.pos + up * (2.5f * s) + right * (0.90f * s), right, up, fwd, 1.00f * s, 0.90f * s, 1.00f * s, 0x5ab855u);
+                addOcta(t.pos + up * (2.6f * s) - right * (0.85f * s), right, up, fwd, 0.90f * s, 0.85f * s, 0.90f * s, 0x449840u);
+                addOcta(t.pos + up * (3.4f * s), right, up, fwd, 0.75f * s, 0.65f * s, 0.75f * s, 0x62c05au);
             }
         } else {
             Vec3 cr = cam.right;
             Vec3 side = normalize(cross(up, cr));
             float hgt = (t.type == 1 ? 5.6f : (t.type == 2 ? 4.8f : 4.4f)) * s;
             float wid = (t.type == 1 ? 1.9f : (t.type == 2 ? 1.6f : 2.2f)) * s;
-            uint32_t crown = t.type == 1 ? 0x2a6034u : (t.type == 2 ? 0x5a9440u : 0x357a38u);
+            uint32_t crown = t.type == 1 ? 0x4fa84au : (t.type == 2 ? 0x8bcf62u : 0x5ab855u);
             Vec3 b = t.pos + up * (hgt * 0.32f);
             // two crossed quads for a fuller silhouette
             addQuad(b - cr * (wid * 0.5f), b + cr * (wid * 0.5f),
@@ -351,12 +369,13 @@ struct Renderer::Impl {
             Vec3 tb = t.pos;
             addQuad(tb - cr * (0.09f * s), tb + cr * (0.09f * s),
                     tb + cr * (0.09f * s) + up * (hgt * 0.36f),
-                    tb - cr * (0.09f * s) + up * (hgt * 0.36f), 0x4a3722u);
+                    tb - cr * (0.09f * s) + up * (hgt * 0.36f), 0x7a5a30u);
         }
     }
 
     void addRock(const PlanetRock& r) {
         if (length(r.pos - cam.pos) > 300.0f) return;
+        if (dot(normalize(r.pos - cam.pos), cam.fwd) < -0.15f) return;
         Vec3 up = normalize(r.pos);
         Vec3 right = cross(up, Vec3{0.0f, 0.0f, 1.0f});
         if (length(right) < 1e-3f) right = cross(up, Vec3{1.0f, 0.0f, 0.0f});
@@ -375,7 +394,7 @@ struct Renderer::Impl {
         Vec3 hd = cam.heading();
         Vec3 rt = normalize(cross(hd, up));
         const float step = 1.0f;
-        const int reach = 14;
+        const int reach = (int)grassReach;
         const uint32_t flowers[4] = {0xffd95eu, 0xff8fb1u, 0xffffffu, 0xb18cffu};
         for (int i = -reach; i <= reach; ++i) {
             for (int j = -reach; j <= reach; ++j) {
@@ -390,7 +409,7 @@ struct Renderer::Impl {
                 if (dist < 1.1f) continue;
                 float scale = 0.7f + ((hsh >> 20) & 255u) / 255.0f * 0.6f;
                 // richer green palette per tuft
-                uint32_t greens[5] = {0x4f8a3au, 0x5b9a42u, 0x6fa845u, 0x7ab84cu, 0x3f7a32u};
+                uint32_t greens[5] = {0x6fcf78u, 0x7ee886u, 0x5ec86au, 0x92f09au, 0x52b85eu};
                 uint32_t col = greens[(hsh >> 5) % 5];
                 Vec3 cr = cam.right;
                 Vec3 side = normalize(cross(up, cr));
@@ -483,6 +502,14 @@ void Renderer::render(const Planet& planet, const PlayerState& player,
     Impl& d = *impl_;
     SDL_Renderer* ren = (SDL_Renderer*)renderer_;
     d.time += dt;
+    d.frameMs = dt * 1000.0f;
+    if (d.frameMs > 28.0f) d.grassReach = std::max(8.0f, d.grassReach - 1.0f);
+    else if (d.frameMs < 20.0f) d.grassReach = std::min(14.0f, d.grassReach + 0.5f);
+    d.dayTime = std::fmod(d.dayTime + dt * 0.008f, 1.0f);
+    if (d.dayTime < 0.0f) d.dayTime += 1.0f;
+    float sunH = std::sin(d.dayTime * 6.2831853f);
+    float sf = std::max(0.0f, sunH);
+    d.fogColor = mixColor(0x1a2a44u, 0xcfe6f8u, sf);
     d.frames++;
     d.fpsTimer += dt;
     if (d.fpsTimer >= 1.0f) { d.fps = d.frames; d.frames = 0; d.fpsTimer = 0.0f; }
@@ -534,6 +561,18 @@ void Renderer::render(const Planet& planet, const PlayerState& player,
     SDL_UpdateTexture((SDL_Texture*)d.frameTexture, nullptr, d.fb.data(), d.w * 4);
     SDL_RenderCopy(ren, (SDL_Texture*)d.frameTexture, nullptr, nullptr);
 
+    // gentle weather: light rain streaks (lofi atmosphere)
+    {
+        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+        for (int i = 0; i < 90; ++i) {
+            unsigned h = (unsigned)(i * 97 + (int)(d.time * 60.0f));
+            int x = (int)(h % (unsigned)d.w);
+            int y = (int)((h / 7) % (unsigned)d.h);
+            SDL_SetRenderDrawColor(ren, 180, 210, 240, 70);
+            SDL_RenderDrawLine(ren, x, y, x, y + 7);
+        }
+    }
+
     // crosshair
     SDL_SetRenderDrawColor(ren, 255, 255, 255, 220);
     SDL_RenderDrawLine(ren, width_ / 2 - 7, height_ / 2, width_ / 2 + 7, height_ / 2);
@@ -568,6 +607,42 @@ void Renderer::render(const Planet& planet, const PlayerState& player,
         fillCircle(bx, by, TouchControls::BTN_R, 255, 180, 60, touch.mineDown ? 180 : 95);
         SDL_SetRenderDrawColor(ren, 60, 40, 10, 220);
         SDL_RenderDrawLine(ren, (int)bx - 12, (int)by + 12, (int)bx + 10, (int)by - 10);
+    }
+
+    // minimap (lofi)
+    {
+        int mx = width_ - 90, my = height_ - 90, mr = 60;
+        SDL_SetRenderDrawColor(ren, 20, 40, 60, 150);
+        // circle fill approx
+        for (int dy = -mr; dy <= mr; ++dy)
+            for (int dx = -mr; dx <= mr; ++dx)
+                if (dx * dx + dy * dy <= mr * mr)
+                    SDL_RenderDrawPoint(ren, mx + dx, my + dy);
+        SDL_SetRenderDrawColor(ren, 220, 235, 250, 200);
+        for (int a = 0; a < 360; a += 4) {
+            float rad = a * 3.14159f / 180.0f;
+            SDL_RenderDrawPoint(ren, mx + (int)(std::cos(rad) * mr), my + (int)(std::sin(rad) * mr));
+        }
+        // player at center
+        SDL_SetRenderDrawColor(ren, 255, 230, 120, 255);
+        SDL_RenderDrawPoint(ren, mx, my);
+        SDL_RenderDrawPoint(ren, mx + 1, my);
+        // nearby trees
+        SDL_SetRenderDrawColor(ren, 90, 200, 110, 220);
+        for (const PlanetTree& t : planet.trees) {
+            if (!t.alive) continue;
+            Vec3 rel = t.pos - player.pos;
+            float dd = length(rel);
+            if (dd > 120.0f) continue;
+            // project to player's local horizontal plane
+            Vec3 up = normalize(player.pos);
+            float px = dot(rel, d.cam.strafe());
+            float py = dot(rel, d.cam.heading());
+            int sx = mx + (int)(px * (mr / 120.0f));
+            int sy = my - (int)(py * (mr / 120.0f));
+            if ((sx - mx) * (sx - mx) + (sy - my) * (sy - my) <= (mr - 2) * (mr - 2))
+                SDL_RenderDrawPoint(ren, sx, sy);
+        }
     }
 
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 110);

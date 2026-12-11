@@ -193,9 +193,9 @@ void generatePlanet(Planet& p, unsigned seed) {
             p.height[(size_t)iy * w + ix] = rawElevation(d);
         }
 
-    const uint32_t deep = 0x123c58, shallow = 0x2e7f8f, sand = 0xe3cd93;
-    const uint32_t grassDry = 0x8aab57, grassLush = 0x4b8a3d, forestFloor = 0x2f5a30;
-    const uint32_t rock = 0x7c786e, rockWarm = 0x9c7f63, savanna = 0xa89a54, snow = 0xf3f7fb;
+    const uint32_t deep = 0x2a6fb0, shallow = 0x5ec6e8, sand = 0xf0e2b0;
+    const uint32_t grassDry = 0x9ad97a, grassLush = 0x62c85a, forestFloor = 0x3f8a42;
+    const uint32_t rock = 0xa8a49c, rockWarm = 0xc9a07a, savanna = 0xd6c88a, snow = 0xffffff;
     const Vec3 sun = normalize(Vec3{0.45f, 0.55f, 0.7f});
 
     /* per vertex: position at sea level or terrain, colour, baked light */

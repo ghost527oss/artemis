@@ -18,6 +18,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <string>
+#include <fstream>
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
@@ -182,6 +183,57 @@ void updatePlayer(float dt) {
     }
 }
 
+void saveWorld() {
+    std::ofstream f("worldcraft_save.txt");
+    f << "inv " << inv.items.size() << "\n";
+    for (auto& kv : inv.items) f << kv.first << " " << kv.second << "\n";
+    f << "trees " << planet.trees.size() << "\n";
+    for (auto& t : planet.trees) f << (t.alive ? 1 : 0) << " " << (int)t.hp << "\n";
+    f << "rocks " << planet.rocks.size() << "\n";
+    for (auto& r : planet.rocks) f << (r.alive ? 1 : 0) << " " << (int)r.hp << "\n";
+    std::printf("saved world\n");
+}
+
+void loadWorld() {
+    std::ifstream f("worldcraft_save.txt");
+    if (!f) { std::printf("no save\n"); return; }
+    std::string tag; size_t n;
+    f >> tag >> n;
+    if (tag == "inv") {
+        inv.items.clear();
+        for (size_t i = 0; i < n; ++i) { std::string k; int v; f >> k >> v; inv.items[k] = v; }
+    }
+    f >> tag >> n;
+    if (tag == "trees") {
+        for (size_t i = 0; i < n && i < planet.trees.size(); ++i) {
+            int a, h; f >> a >> h; planet.trees[i].alive = (a != 0); planet.trees[i].hp = (uint8_t)h;
+        }
+    }
+    f >> tag >> n;
+    if (tag == "rocks") {
+        for (size_t i = 0; i < n && i < planet.rocks.size(); ++i) {
+            int a, h; f >> a >> h; planet.rocks[i].alive = (a != 0); planet.rocks[i].hp = (uint8_t)h;
+        }
+    }
+    std::printf("loaded world\n");
+}
+
+void plantTree() {
+    if (inv.get("sapling") <= 0) return;
+    Vec3 dir = normalize(player.pos + camera.heading() * 6.0f);
+    float h = planet.surfaceHeight(dir);
+    if (h < 0.35f) return;
+    PlanetTree t;
+    t.pos = dir * (Planet::R + h);
+    t.scale = 0.9f + (float)(rand() % 100) / 100.0f * 0.4f;
+    t.yaw = (float)(rand() % 628) / 100.0f;
+    t.type = (uint8_t)(rand() % 3);
+    t.hp = 3;
+    t.alive = true;
+    planet.trees.push_back(t);
+    inv.remove("sapling", 1);
+}
+
 void processEvents() {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
@@ -220,6 +272,13 @@ void processEvents() {
                 if (e.key.keysym.sym == SDLK_SPACE) { /* handled in update via key state */ }
                 if (e.key.keysym.sym == SDLK_q) applyLook(-0.06f, 0.0f);
                 if (e.key.keysym.sym == SDLK_e) applyLook(0.06f, 0.0f);
+                if (e.key.keysym.sym == SDLK_F5) saveWorld();
+                if (e.key.keysym.sym == SDLK_F9) loadWorld();
+                if (e.key.keysym.sym == SDLK_b) plantTree();
+                if (e.key.keysym.sym == SDLK_p) {
+                    char buf[64]; std::snprintf(buf, sizeof(buf), "photo_%d.bmp", (int)SDL_GetTicks());
+                    renderer.screenshot(buf);
+                }
                 break;
             default:
                 break;
