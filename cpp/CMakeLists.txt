@@ -51,6 +51,7 @@ add_library(wc_core STATIC
     src/core/Noise.cpp
     src/core/WorldGen.cpp
     src/core/Rules.cpp
+    src/core/Planet.cpp
 )
 target_include_directories(wc_core PUBLIC src src/core)
 

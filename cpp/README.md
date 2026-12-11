@@ -18,9 +18,23 @@ cmake --build build-web -j
 ```
 
 ## Controls
-- W/A/S/D: move
-- Space: mine
+- W/A/S/D: move on the planet surface
+- Space: mine the tree or rock in front of you
+- Q / E: turn the camera
+- Left mouse drag: look around; right click: mine
 - Esc: quit
+
+## Touch controls (phones)
+- Left side: virtual joystick for movement
+- Right side drag: look around
+- Bottom right buttons: jump and mine
+- The joystick and buttons appear on the screen automatically
+
+## Screenshot mode (headless)
+```
+./worldcraft --headless --shot out.bmp --frames 90
+```
+Add `--demo`, `--yaw N` and `--pitch N` to frame a shot.
 
 Core game logic lives in `src/core/` and compiles with `g++ -std=c++17` (no third-party deps).
 CI builds via `.github/workflows/build.yml`.
