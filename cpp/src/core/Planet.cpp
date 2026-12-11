@@ -165,7 +165,7 @@ float rawElevation(const Vec3& d) {
     if (flow < -0.25f && h > 1.0f) h -= (-flow - 0.25f) * 4.0f;
     // caves: carve pits where caveField is very low
     float cv = caveField(d);
-    if (cv < -0.55f && h > 2.0f) h -= ( -cv - 0.55f) * 18.0f;
+    if (cv < -0.45f && h > 1.0f) h -= (-cv - 0.45f) * 40.0f;
     return h;
 }
 
@@ -212,7 +212,7 @@ void generatePlanet(Planet& p, unsigned seed) {
             size_t i = (size_t)iy * w + ix;
             Vec3 d = p.dirAt(ix, iy);
             float h = p.height[i];
-            radius[i] = d * (Planet::R + std::max(h, 0.0f));
+            radius[i] = d * (Planet::R + h);
         }
 
     for (int iy = 0; iy <= p.segY; ++iy) {
@@ -230,7 +230,10 @@ void generatePlanet(Planet& p, unsigned seed) {
             const float dry = dryField(d);
             float r, g, b;
             uint32_t c;
-            if (h < -0.4f) {
+            if (h < -2.0f) {
+                float t = std::min(1.0f, (-h - 2.0f) / 6.0f);
+                c = lerpColor(0x1a1a2au, 0x0a0a12u, t);
+            } else if (h < -0.4f) {
                 float t = std::min(1.0f, (h + 8.0f) / 8.0f);
                 c = lerpColor(deep, shallow, t);
             } else if (h < 1.5f) {

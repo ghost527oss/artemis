@@ -558,9 +558,12 @@ void Renderer::render(const Planet& planet, const PlayerState& player,
         const TerrainVertex& a = verts[planet.tris[i]];
         const TerrainVertex& b = verts[planet.tris[i + 1]];
         const TerrainVertex& c = verts[planet.tris[i + 2]];
-        bool water = (std::sqrt(a.x*a.x+a.y*a.y+a.z*a.z) < Planet::R + 1.2f) &&
-                    (std::sqrt(b.x*b.x+b.y*b.y+b.z*b.z) < Planet::R + 1.2f) &&
-                    (std::sqrt(c.x*c.x+c.y*c.y+c.z*c.z) < Planet::R + 1.2f);
+        float ra = std::sqrt(a.x*a.x+a.y*a.y+a.z*a.z);
+        float rb = std::sqrt(b.x*b.x+b.y*b.y+b.z*b.z);
+        float rc = std::sqrt(c.x*c.x+c.y*c.y+c.z*c.z);
+        bool water = (ra > Planet::R - 2.0f && ra < Planet::R + 1.2f) &&
+                    (rb > Planet::R - 2.0f && rb < Planet::R + 1.2f) &&
+                    (rc > Planet::R - 2.0f && rc < Planet::R + 1.2f);
         d.addTri(Vec3{a.x, a.y, a.z}, Vec3{b.x, b.y, b.z}, Vec3{c.x, c.y, c.z},
                  a.color, b.color, c.color, true, water);
     }
