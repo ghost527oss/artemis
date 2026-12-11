@@ -50,7 +50,7 @@ bool demo = false;
 bool showInv = false;
 int shotFrames = 0;
 float startYaw = 0.0f;
-float startPitch = -0.06f;
+float startPitch = -0.25f;
 std::string shotPath;
 
 float vy = 0.0f;
@@ -273,12 +273,10 @@ void craftStoneBlock() {
     if (inv.get("stone") >= 2) { inv.remove("stone", 2); inv.add("stone_block", 1); }
 }
 void buildBlock() {
-    int have = inv.get("planks");
-    if (have <= 0) have = inv.get("stone_block");
-    if (have <= 0) return;
     uint8_t type = 0;
     if (inv.get("planks") > 0) { inv.remove("planks", 1); type = 0; }
-    else { inv.remove("stone_block", 1); type = 1; }
+    else if (inv.get("stone_block") > 0) { inv.remove("stone_block", 1); type = 1; }
+    else return;
     Vec3 dir = normalize(player.pos + camera.heading() * 4.0f);
     float h = planet.surfaceHeight(dir);
     if (h < 0.35f) return;
@@ -411,7 +409,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     audioInit();
-    if (headless) touch.visible = true;
+    if (headless && shotPath.empty()) touch.visible = true;
 
     if (!shotPath.empty()) {
         int alive = 0, near = 0;
