@@ -19,6 +19,8 @@
 #include <cstdlib>
 #include <string>
 #include <fstream>
+#include <vector>
+#include <SDL.h>
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
@@ -45,6 +47,7 @@ Camera camera;
 bool running = true;
 bool headless = false;
 bool demo = false;
+bool showInv = false;
 int shotFrames = 0;
 float startYaw = 0.0f;
 float startPitch = -0.06f;
@@ -54,7 +57,27 @@ float vy = 0.0f;
 float air = 0.0f;
 bool grounded = true;
 float mineCooldown = 0.0f;
+float stepTimer = 0.0f;
 int lastTicks = 0;
+
+SDL_AudioDeviceID audioDev = 0;
+void audioInit() {
+    SDL_AudioSpec want{}, got{};
+    want.freq = 22050; want.format = AUDIO_S16SYS; want.channels = 1; want.samples = 512;
+    audioDev = SDL_OpenAudioDevice(nullptr, 0, &want, &got, 0);
+    if (audioDev) SDL_PauseAudioDevice(audioDev, 0);
+}
+void playTone(float freq, int ms, float vol = 0.2f) {
+    if (!audioDev) return;
+    int samples = 22050 * ms / 1000;
+    std::vector<Sint16> buf(samples);
+    for (int i = 0; i < samples; ++i) {
+        float t = (float)i / 22050.0f;
+        float env = 1.0f - (float)i / (float)samples;
+        buf[i] = (Sint16)(std::sin(2.0f * 3.14159265f * freq * t) * 32767.0f * vol * env);
+    }
+    SDL_QueueAudio(audioDev, buf.data(), (Uint32)(samples * sizeof(Sint16)));
+}
 
 float groundRadius(const Vec3& dir) {
     return Planet::R + std::max(0.0f, planet.surfaceHeight(dir));
@@ -98,6 +121,7 @@ bool mineTarget() {
             inv.add("wood", 4);
             inv.add("sapling", 1);
         }
+        playTone(520.0f, 50, 0.18f);
         return true;
     }
     if (bestRock && bestRock->hp > 0) {
@@ -112,6 +136,7 @@ bool mineTarget() {
                 default: inv.add("stone", 3); break;
             }
         }
+        playTone(300.0f, 60, 0.18f);
         return true;
     }
     return false;
@@ -166,7 +191,7 @@ void updatePlayer(float dt) {
     }
 
     bool jumpNow = touch.jump || keys[SDL_SCANCODE_SPACE];
-    if (jumpNow && grounded) { vy = JUMP_SPEED; grounded = false; }
+    if (jumpNow && grounded) { vy = JUMP_SPEED; grounded = false; playTone(660.0f, 70, 0.15f); }
     if (!grounded) {
         vy -= GRAVITY * dt;
         air += vy * dt;
@@ -176,6 +201,13 @@ void updatePlayer(float dt) {
 
     camera.aim(player.pos, normalize(player.pos), player.yaw, player.pitch);
 
+    // footsteps
+    if (grounded && length(wish) > 0.0f) {
+        stepTimer -= dt;
+        if (stepTimer <= 0.0f) { playTone(150.0f, 35, 0.10f); stepTimer = 0.38f; }
+    } else {
+        stepTimer = 0.0f;
+    }
     mineCooldown -= dt;
     if ((touch.mine || keys[SDL_SCANCODE_F]) && mineCooldown <= 0.0f) {
         mineCooldown = 0.35f;
@@ -234,6 +266,37 @@ void plantTree() {
     inv.remove("sapling", 1);
 }
 
+void craftPlanks() {
+    if (inv.get("wood") >= 2) { inv.remove("wood", 2); inv.add("planks", 4); }
+}
+void craftStoneBlock() {
+    if (inv.get("stone") >= 2) { inv.remove("stone", 2); inv.add("stone_block", 1); }
+}
+void buildBlock() {
+    int have = inv.get("planks");
+    if (have <= 0) have = inv.get("stone_block");
+    if (have <= 0) return;
+    if (inv.get("planks") > 0) inv.remove("planks", 1);
+    else inv.remove("stone_block", 1);
+    uint8_t type = (inv.get("planks") >= 0) ? 0 : 1;
+    Vec3 dir = normalize(player.pos + camera.heading() * 4.0f);
+    float h = planet.surfaceHeight(dir);
+    if (h < 0.35f) return;
+    PlacedBlock blk; blk.pos = dir * (Planet::R + h + 0.3f); blk.type = type;
+    planet.blocks.push_back(blk);
+}
+
+void handleInvClick(int x, int y, int w, int h) {
+    // recipe buttons in the inventory panel
+    int px = w / 2 - 160, py = h / 2 - 120;
+    // button 1: craft planks
+    if (x >= px + 10 && x <= px + 150 && y >= py + 40 && y <= py + 80) craftPlanks();
+    // button 2: craft stone block
+    if (x >= px + 10 && x <= px + 150 && y >= py + 90 && y <= py + 130) craftStoneBlock();
+    // button 3: build
+    if (x >= px + 170 && x <= px + 310 && y >= py + 40 && y <= py + 80) buildBlock();
+}
+
 void processEvents() {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
@@ -243,7 +306,10 @@ void processEvents() {
                 break;
             case SDL_FINGERDOWN: {
                 float w = (float)renderer.width(), h = (float)renderer.height();
-                touch.down((int)(e.tfinger.fingerId + 1), e.tfinger.x * w, e.tfinger.y * h, w, h);
+                float fx = e.tfinger.x * w, fy = e.tfinger.y * h;
+                touch.down((int)(e.tfinger.fingerId + 1), fx, fy, w, h);
+                if (fx > w - 60 && fy < 60) showInv = !showInv;
+                else if (showInv) handleInvClick((int)fx, (int)fy, (int)w, (int)h);
                 break;
             }
             case SDL_FINGERMOTION: {
@@ -258,6 +324,8 @@ void processEvents() {
                 if (e.button.button == SDL_BUTTON_LEFT) {
                     touch.down(900, (float)e.button.x, (float)e.button.y,
                                (float)renderer.width(), (float)renderer.height());
+                    if (e.button.x > renderer.width() - 60 && e.button.y < 60) showInv = !showInv;
+                    else if (showInv) handleInvClick(e.button.x, e.button.y, renderer.width(), renderer.height());
                 }
                 break;
             case SDL_MOUSEMOTION:
@@ -275,6 +343,9 @@ void processEvents() {
                 if (e.key.keysym.sym == SDLK_F5) saveWorld();
                 if (e.key.keysym.sym == SDLK_F9) loadWorld();
                 if (e.key.keysym.sym == SDLK_b) plantTree();
+                if (e.key.keysym.sym == SDLK_i) showInv = !showInv;
+                if (e.key.keysym.sym == SDLK_g) buildBlock();
+                if (e.key.keysym.sym == SDLK_c) craftPlanks();
                 if (e.key.keysym.sym == SDLK_p) {
                     char buf[64]; std::snprintf(buf, sizeof(buf), "photo_%d.bmp", (int)SDL_GetTicks());
                     renderer.screenshot(buf);
@@ -290,7 +361,7 @@ void processEvents() {
 
 void frame(float dt) {
     updatePlayer(dt);
-    renderer.render(planet, player, touch, inv, dt);
+    renderer.render(planet, player, touch, inv, dt, showInv);
 }
 
 void setupWorld() {
@@ -339,6 +410,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "Renderer init failed\n");
         return 1;
     }
+    audioInit();
     if (headless) touch.visible = true;
 
     if (!shotPath.empty()) {

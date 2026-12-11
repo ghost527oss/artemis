@@ -59,6 +59,9 @@ float forestField(const Vec3& d) {
 float dryField(const Vec3& d) {
     return fbm(Vec3{d.x * 2.1f + 41.5f, d.y * 2.1f + 17.3f, d.z * 2.1f + 29.7f}, 3, 23u);
 }
+float caveField(const Vec3& d) {
+    return fbm(Vec3{d.x * 6.0f + 7.7f, d.y * 6.0f + 3.1f, d.z * 6.0f + 12.4f}, 3, 41u);
+}
 
 inline uint32_t rgb(float r, float g, float b) {
     auto clamp8 = [](float v) { return (uint32_t)std::max(0.0f, std::min(255.0f, v)); };
@@ -160,6 +163,9 @@ float rawElevation(const Vec3& d) {
     }
     float flow = fbm(Vec3{d.x * 11.0f + 9.0f, d.y * 11.0f + 2.0f, d.z * 11.0f + 7.0f}, 2, 19u);
     if (flow < -0.25f && h > 1.0f) h -= (-flow - 0.25f) * 4.0f;
+    // caves: carve pits where caveField is very low
+    float cv = caveField(d);
+    if (cv < -0.55f && h > 2.0f) h -= ( -cv - 0.55f) * 18.0f;
     return h;
 }
 

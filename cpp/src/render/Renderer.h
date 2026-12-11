@@ -24,7 +24,7 @@ public:
     void shutdown();
 
     void render(const Planet& planet, const PlayerState& player,
-                const TouchControls& touch, const Inventory& inv, float dt);
+                const TouchControls& touch, const Inventory& inv, float dt, bool showInv = false);
 
     /* writes the current frame to a .bmp file */
     bool screenshot(const char* path);

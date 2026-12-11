@@ -49,6 +49,11 @@ struct PlanetRock {
     bool alive = true;
 };
 
+struct PlacedBlock {
+    Vec3 pos;
+    uint8_t type = 0; // 0 wood, 1 stone
+};
+
 struct PlayerState {
     Vec3 pos{0.0f, 410.0f, 0.0f};
     float yaw = 0.0f;
@@ -65,6 +70,7 @@ struct Planet {
     std::vector<uint32_t> tris;         // 3 indices per triangle
     std::vector<PlanetTree> trees;
     std::vector<PlanetRock> rocks;
+    std::vector<PlacedBlock> blocks;
 
     Vec3 dirAt(int ix, int iy) const;
     float elevationFor(const Vec3& d) const;   // raw field, not clamped to sea level

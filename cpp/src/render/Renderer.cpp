@@ -221,7 +221,15 @@ struct Renderer::Impl {
     }
 
     /* project a world triangle, clip it and draw it */
-    void addTri(const Vec3& a, const Vec3& b, const Vec3& c, uint32_t ca, uint32_t cb, uint32_t cc, bool ground = false) {
+    void addTri(const Vec3& a, const Vec3& b, const Vec3& c, uint32_t ca, uint32_t cb, uint32_t cc, bool ground = false, bool water = false) {
+        if (water) {
+            float wa = 0.5f + 0.5f * std::sin(time * 2.2f + a.x * 0.07f + a.z * 0.07f);
+            float wb = 0.5f + 0.5f * std::sin(time * 2.2f + b.x * 0.07f + b.z * 0.07f);
+            float wc = 0.5f + 0.5f * std::sin(time * 2.2f + c.x * 0.07f + c.z * 0.07f);
+            ca = mixColor(ca, 0xa8eaffu, 0.22f * wa);
+            cb = mixColor(cb, 0xa8eaffu, 0.22f * wb);
+            cc = mixColor(cc, 0xa8eaffu, 0.22f * wc);
+        }
         struct V { Vec3 p; uint32_t c; };
         const V in[3] = {{a, ca}, {b, cb}, {c, cc}};
         V cut[6];
@@ -498,7 +506,7 @@ bool Renderer::screenshot(const char* path) {
 }
 
 void Renderer::render(const Planet& planet, const PlayerState& player,
-                      const TouchControls& touch, const Inventory& inv, float dt) {
+                      const TouchControls& touch, const Inventory& inv, float dt, bool showInv) {
     Impl& d = *impl_;
     SDL_Renderer* ren = (SDL_Renderer*)renderer_;
     d.time += dt;
@@ -550,11 +558,23 @@ void Renderer::render(const Planet& planet, const PlayerState& player,
         const TerrainVertex& a = verts[planet.tris[i]];
         const TerrainVertex& b = verts[planet.tris[i + 1]];
         const TerrainVertex& c = verts[planet.tris[i + 2]];
+        bool water = (std::sqrt(a.x*a.x+a.y*a.y+a.z*a.z) < Planet::R + 1.2f) &&
+                    (std::sqrt(b.x*b.x+b.y*b.y+b.z*b.z) < Planet::R + 1.2f) &&
+                    (std::sqrt(c.x*c.x+c.y*c.y+c.z*c.z) < Planet::R + 1.2f);
         d.addTri(Vec3{a.x, a.y, a.z}, Vec3{b.x, b.y, b.z}, Vec3{c.x, c.y, c.z},
-                 a.color, b.color, c.color, true);
+                 a.color, b.color, c.color, true, water);
     }
     for (const PlanetTree& t : planet.trees) if (t.alive) d.addTree(t);
     for (const PlanetRock& r : planet.rocks) if (r.alive) d.addRock(r);
+    for (const PlacedBlock& blk : planet.blocks) {
+        Vec3 up = normalize(blk.pos);
+        Vec3 right = cross(up, Vec3{0.0f, 0.0f, 1.0f});
+        if (length(right) < 1e-3f) right = cross(up, Vec3{1.0f, 0.0f, 0.0f});
+        right = normalize(right);
+        Vec3 fwd = normalize(cross(up, right));
+        uint32_t col = (blk.type == 0) ? 0x8a5a30u : 0x9a9a9au;
+        d.addPrism(blk.pos, up, right, fwd, 0.5f, 0.6f, col, 4);
+    }
     d.addGrass(planet, player);
 
     // upload the frame and draw it, then the touch overlay goes on top
@@ -572,6 +592,13 @@ void Renderer::render(const Planet& planet, const PlayerState& player,
             SDL_RenderDrawLine(ren, x, y, x, y + 7);
         }
     }
+
+    // inventory toggle button (top-right)
+    SDL_SetRenderDrawColor(ren, 60, 90, 120, 180);
+    SDL_Rect invBtn{width_ - 52, 8, 44, 44};
+    SDL_RenderFillRect(ren, &invBtn);
+    SDL_SetRenderDrawColor(ren, 220, 235, 250, 220);
+    SDL_RenderDrawRect(ren, &invBtn);
 
     // crosshair
     SDL_SetRenderDrawColor(ren, 255, 255, 255, 220);
@@ -643,6 +670,27 @@ void Renderer::render(const Planet& planet, const PlayerState& player,
             if ((sx - mx) * (sx - mx) + (sy - my) * (sy - my) <= (mr - 2) * (mr - 2))
                 SDL_RenderDrawPoint(ren, sx, sy);
         }
+    }
+
+    // inventory panel (touch-friendly)
+    if (showInv) {
+        int pw = 340, ph = 260;
+        int px = width_ / 2 - pw / 2, py = height_ / 2 - ph / 2;
+        SDL_SetRenderDrawColor(ren, 30, 40, 55, 200);
+        SDL_Rect panel{px, py, pw, ph};
+        SDL_RenderFillRect(ren, &panel);
+        SDL_SetRenderDrawColor(ren, 200, 220, 240, 220);
+        SDL_RenderDrawRect(ren, &panel);
+        // crafting buttons
+        SDL_Rect b1{px + 10, py + 40, 140, 40};
+        SDL_SetRenderDrawColor(ren, 80, 160, 100, 220);
+        SDL_RenderFillRect(ren, &b1);
+        SDL_Rect b2{px + 10, py + 90, 140, 40};
+        SDL_SetRenderDrawColor(ren, 120, 120, 130, 220);
+        SDL_RenderFillRect(ren, &b2);
+        SDL_Rect b3{px + 170, py + 40, 140, 40};
+        SDL_SetRenderDrawColor(ren, 180, 140, 80, 220);
+        SDL_RenderFillRect(ren, &b3);
     }
 
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 110);
