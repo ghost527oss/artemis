@@ -496,10 +496,10 @@ void Renderer::setWindowTitle(const char* text) {
 
 bool Renderer::screenshot(const char* path) {
     if (!renderer_) return false;
-    SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, width_, height_, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, width_, height_, 24, SDL_PIXELFORMAT_RGB24);
     if (!shot) return false;
     bool ok = SDL_RenderReadPixels((SDL_Renderer*)renderer_, nullptr,
-                                   SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch) == 0;
+                                   SDL_PIXELFORMAT_RGB24, shot->pixels, shot->pitch) == 0;
     if (ok) ok = SDL_SaveBMP(shot, path) == 0;
     SDL_FreeSurface(shot);
     return ok;
